@@ -19,7 +19,10 @@ the engine and sessionmaker, and puts both on `app.state`. `get_db` in
 service does its work and commits exactly once; a raised `AppError` rolls the
 session back. `app/errors.py` turns every `AppError` into the one envelope
 `{"error": {"code", "message", "details"}}`, and turns FastAPI's own validation
-failures into the same shape as `VALIDATION_ERROR`.
+failures into the same shape as `VALIDATION_ERROR`. The generated OpenAPI
+declares the `X-Employee-Id` apiKey header scheme and uses `ErrorEnvelope` for
+401, 403, 404, 409, and 422. The trade-off is that these responses are declared
+app-wide, so `/health` also lists codes it never returns.
 
 ## Invariant 1: exactly-once deduction
 

@@ -25,6 +25,7 @@ holidays added (B6).
 | B12 | app/services/leave_requests.py (edit), tests/test_concurrency.py | acceptance 4; two concurrent approves deduct once; create guarded by module-level lock; SQLite busy_timeout=5000 | one 200/one 409; used == days; one 201/one 409 OVERLAP, single + single balance row; failed approve stays PENDING with null decided_by/at | done |
 | B13 | README.md, scripts/seed.py, tests/test_seed.py, requirements.txt (pinned) | Q1 seed first HR direct DB; pinned deps | seed creates HR; pinned requirements install | done |
 | B14 | docs/design-note.md, docs/claude-usage.md, tests/test_openapi.py, docs/PLAN.md (final statuses only) | /docs; acceptance 6; final statuses | /docs + /openapi.json 200; ≥15 tests total | done |
+| B15 | app/errors.py, app/deps.py, app/main.py, tests/test_openapi.py, docs/design-note.md, docs/PLAN.md | OpenAPI: declare X-Employee-Id apiKey scheme and ErrorEnvelope for 401/403/404/409/422; no behaviour change | apiKey scheme present; 422 $ref is ErrorEnvelope; 130 tests pass | done |
 
 ## Riskiest 3
 - B8: most interacting create rules; precedence order must be exact (Q3).

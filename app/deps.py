@@ -1,4 +1,5 @@
-from fastapi import Depends, Request
+from fastapi import Depends, Security
+from fastapi.security import APIKeyHeader
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -7,20 +8,21 @@ from app.models import Employee
 
 _UNAUTHENTICATED_MESSAGE = "Authentication required."
 
+_api_key = APIKeyHeader(name="X-Employee-Id", auto_error=False)
+
 
 def _unauthenticated() -> AppError:
     return AppError("UNAUTHENTICATED", 401, _UNAUTHENTICATED_MESSAGE)
 
 
 def get_current_employee(
-    request: Request,
+    api_key: str | None = Security(_api_key),
     db: Session = Depends(get_db),
 ) -> Employee:
-    raw = request.headers.get("X-Employee-Id")
-    if raw is None:
+    if api_key is None:
         raise _unauthenticated() from None
     try:
-        employee_id = int(raw)
+        employee_id = int(api_key)
     except ValueError:
         raise _unauthenticated() from None
     employee = db.get(Employee, employee_id)

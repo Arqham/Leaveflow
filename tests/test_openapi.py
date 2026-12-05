@@ -36,3 +36,25 @@ def test_openapi_path_set_is_exact(client):
     }
 
     assert actual == EXPECTED_OPERATIONS
+
+
+def test_openapi_declares_api_key_header(client):
+    schemes = client.get("/openapi.json").json()["components"]["securitySchemes"]
+
+    assert any(
+        scheme.get("type") == "apiKey"
+        and scheme.get("in") == "header"
+        and scheme.get("name") == "X-Employee-Id"
+        for scheme in schemes.values()
+    )
+
+
+def test_422_uses_error_envelope(client):
+    paths = client.get("/openapi.json").json()["paths"]
+
+    for path, method in [("/employees", "post"), ("/leave-requests", "get")]:
+        schema = paths[path][method]["responses"]["422"]["content"][
+            "application/json"
+        ]["schema"]
+
+        assert schema["$ref"] == "#/components/schemas/ErrorEnvelope"

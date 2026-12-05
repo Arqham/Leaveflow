@@ -6,7 +6,7 @@ from sqlalchemy.orm import sessionmaker
 
 import app.models
 from app.db import Base, make_engine
-from app.errors import register_error_handlers
+from app.errors import ERROR_RESPONSES, register_error_handlers
 from app.routers.balances import router as balances_router
 from app.routers.employees import router as employees_router
 from app.routers.holidays import router as holidays_router
@@ -23,7 +23,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         Base.metadata.create_all(bind=app.state.engine)
         yield
 
-    app = FastAPI(title="LeaveFlow", lifespan=lifespan)
+    app = FastAPI(title="LeaveFlow", lifespan=lifespan, responses=ERROR_RESPONSES)
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker(bind=engine)
     register_error_handlers(app)
