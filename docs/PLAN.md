@@ -24,7 +24,7 @@ holidays added (B6).
 | B11 | app/routers/leave_requests.py (edit), app/services/leave_requests.py (edit), tests/test_decide_request.py | reject manager-only, decision_reason (Q6), no balance; cancel owner/PENDING/UTC today<start injected (Q10), no balance | reject/cancel ok; 403; 409 illegal; 409 window; used unchanged | done |
 | B12 | app/services/leave_requests.py (edit), tests/test_concurrency.py | acceptance 4; two concurrent approves deduct once; create guarded by module-level lock; SQLite busy_timeout=5000 | one 200/one 409; used == days; one 201/one 409 OVERLAP, single + single balance row; failed approve stays PENDING with null decided_by/at | done |
 | B13 | README.md, scripts/seed.py, tests/test_seed.py, requirements.txt (pinned) | Q1 seed first HR direct DB; pinned deps | seed creates HR; pinned requirements install | done |
-| B14 | docs/design-note.md, docs/claude-usage.md, tests/test_openapi.py, docs/PLAN.md (final statuses only) | /docs; acceptance 6; final statuses | /docs + /openapi.json 200; ≥15 tests total | not started |
+| B14 | docs/design-note.md, docs/claude-usage.md, tests/test_openapi.py, docs/PLAN.md (final statuses only) | /docs; acceptance 6; final statuses | /docs + /openapi.json 200; ≥15 tests total | done |
 
 ## Riskiest 3
 - B8: most interacting create rules; precedence order must be exact (Q3).
