@@ -1,3 +1,10 @@
+"""Leave request rules.
+
+Single-process only: _CREATE_LOCK guards create in this process. A real
+deployment would use a PostgreSQL exclusion constraint on the date range.
+"""
+
+import threading
 from datetime import UTC, date, datetime
 
 from sqlalchemy import func, or_, select, update
@@ -9,6 +16,10 @@ from app.schemas.leave_requests import LeaveRequestCreate
 from app.services.working_days import count_working_days
 
 _OVERLAP_STATUSES = ("PENDING", "APPROVED")
+
+# Create is check-then-insert; this keeps the overlap check and the insert
+# atomic in one process. Approve needs no lock (CAS + conditional UPDATE).
+_CREATE_LOCK = threading.Lock()
 
 
 def _leave_type_not_found() -> AppError:
@@ -137,38 +148,39 @@ def create_leave_request(
         raise _no_working_days()
 
     year = data.start_date.year
-    balance = _get_balance(db, employee.id, leave_type.id, year)
-    used = balance.used if balance is not None else 0
-    remaining = leave_type.yearly_allowance - used
-    if days > remaining:
-        raise _insufficient_balance(days, remaining)
+    with _CREATE_LOCK:
+        balance = _get_balance(db, employee.id, leave_type.id, year)
+        used = balance.used if balance is not None else 0
+        remaining = leave_type.yearly_allowance - used
+        if days > remaining:
+            raise _insufficient_balance(days, remaining)
 
-    # B12: write lock here, before the overlap check and the insert.
-    overlapping_id = _find_overlap(db, employee.id, data.start_date, data.end_date)
-    if overlapping_id is not None:
-        raise _overlap(overlapping_id)
+        overlapping_id = _find_overlap(db, employee.id, data.start_date, data.end_date)
+        if overlapping_id is not None:
+            raise _overlap(overlapping_id)
 
-    if balance is None:
-        balance = LeaveBalance(
+        if balance is None:
+            balance = LeaveBalance(
+                employee_id=employee.id,
+                leave_type_id=leave_type.id,
+                year=year,
+                used=0,
+            )
+            db.add(balance)
+
+        request = LeaveRequest(
             employee_id=employee.id,
             leave_type_id=leave_type.id,
-            year=year,
-            used=0,
+            start_date=data.start_date,
+            end_date=data.end_date,
+            days=days,
+            status="PENDING",
+            reason=data.reason,
         )
-        db.add(balance)
+        db.add(request)
+        db.flush()
+        db.commit()
 
-    request = LeaveRequest(
-        employee_id=employee.id,
-        leave_type_id=leave_type.id,
-        start_date=data.start_date,
-        end_date=data.end_date,
-        days=days,
-        status="PENDING",
-        reason=data.reason,
-    )
-    db.add(request)
-    db.flush()
-    db.commit()
     db.refresh(request)
     return request
 
