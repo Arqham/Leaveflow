@@ -70,3 +70,12 @@ def get_leave_request(
     owner = db.get(Employee, request.employee_id)
     ensure_can_view_employee(current, owner)
     return request
+
+
+@router.post("/{request_id}/approve", response_model=LeaveRequestOut)
+def approve_leave_request(
+    request_id: int,
+    current: Employee = Depends(get_current_employee),
+    db: Session = Depends(get_db),
+) -> LeaveRequest:
+    return service.approve_leave_request(db, current, request_id)

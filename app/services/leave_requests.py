@@ -1,6 +1,6 @@
-from datetime import date
+from datetime import UTC, date, datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.errors import AppError
@@ -55,6 +55,20 @@ def _overlap(request_id: int) -> AppError:
         409,
         "The request overlaps existing leave.",
         {"request_id": request_id},
+    )
+
+
+def _request_not_found() -> AppError:
+    return AppError("NOT_FOUND", 404, "Leave request not found.")
+
+
+def _decide_forbidden() -> AppError:
+    return AppError("FORBIDDEN", 403, "You may not decide this request.")
+
+
+def _illegal_transition() -> AppError:
+    return AppError(
+        "ILLEGAL_TRANSITION", 409, "Only a pending request can be approved."
     )
 
 
@@ -146,6 +160,62 @@ def create_leave_request(
     )
     db.add(request)
     db.flush()
+    db.commit()
+    db.refresh(request)
+    return request
+
+
+def approve_leave_request(
+    db: Session, current: Employee, request_id: int
+) -> LeaveRequest:
+    request = db.get(LeaveRequest, request_id)
+    if request is None:
+        raise _request_not_found()
+
+    owner = db.get(Employee, request.employee_id)
+    # SPEC Rules: only the employee's manager may approve; Q16 is the manager at decision time.
+    if owner is None or owner.manager_id != current.id:
+        raise _decide_forbidden()
+
+    if request.status != "PENDING":
+        raise _illegal_transition()
+
+    leave_type = db.get(LeaveType, request.leave_type_id)
+    year = request.start_date.year
+    balance = _get_balance(db, request.employee_id, request.leave_type_id, year)
+    used = balance.used if balance is not None else 0
+
+    claimed = db.execute(
+        update(LeaveRequest)
+        .where(LeaveRequest.id == request.id, LeaveRequest.status == "PENDING")
+        .values(
+            status="APPROVED",
+            decided_by=current.id,
+            decided_at=datetime.now(UTC),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        raise _illegal_transition()
+
+    deducted = db.execute(
+        update(LeaveBalance)
+        .where(
+            LeaveBalance.employee_id == request.employee_id,
+            LeaveBalance.leave_type_id == request.leave_type_id,
+            LeaveBalance.year == year,
+            LeaveBalance.used + request.days <= leave_type.yearly_allowance,
+        )
+        .values(used=LeaveBalance.used + request.days)
+        .execution_options(synchronize_session=False)
+    )
+    # rowcount 0 also covers a missing balance row, not only an allowance overflow.
+    if deducted.rowcount != 1:
+        db.rollback()
+        raise _insufficient_balance(
+            request.days, leave_type.yearly_allowance - used
+        )
+
     db.commit()
     db.refresh(request)
     return request
