@@ -1,0 +1,30 @@
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from sqlalchemy.orm import sessionmaker
+
+from app.db import Base, make_engine
+
+
+def create_app(database_url: str | None = None) -> FastAPI:
+    url = database_url or os.getenv("DATABASE_URL", "sqlite:///./leaveflow.db")
+    engine = make_engine(url)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        Base.metadata.create_all(bind=app.state.engine)
+        yield
+
+    app = FastAPI(title="LeaveFlow", lifespan=lifespan)
+    app.state.engine = engine
+    app.state.sessionmaker = sessionmaker(bind=engine)
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    return app
+
+
+app = create_app()
