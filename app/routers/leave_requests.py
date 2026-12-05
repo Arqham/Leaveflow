@@ -12,6 +12,7 @@ from app.schemas.leave_requests import (
     LeaveRequestCreate,
     LeaveRequestList,
     LeaveRequestOut,
+    LeaveRequestReject,
 )
 from app.services import leave_requests as service
 
@@ -79,3 +80,23 @@ def approve_leave_request(
     db: Session = Depends(get_db),
 ) -> LeaveRequest:
     return service.approve_leave_request(db, current, request_id)
+
+
+@router.post("/{request_id}/reject", response_model=LeaveRequestOut)
+def reject_leave_request(
+    request_id: int,
+    payload: LeaveRequestReject | None = None,
+    current: Employee = Depends(get_current_employee),
+    db: Session = Depends(get_db),
+) -> LeaveRequest:
+    reason = payload.reason if payload is not None else None
+    return service.reject_leave_request(db, current, request_id, reason)
+
+
+@router.post("/{request_id}/cancel", response_model=LeaveRequestOut)
+def cancel_leave_request(
+    request_id: int,
+    current: Employee = Depends(get_current_employee),
+    db: Session = Depends(get_db),
+) -> LeaveRequest:
+    return service.cancel_leave_request(db, current, request_id)

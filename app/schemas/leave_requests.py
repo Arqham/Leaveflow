@@ -12,6 +12,12 @@ class LeaveRequestCreate(BaseModel):
     reason: str | None = None
 
 
+class LeaveRequestReject(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str | None = None
+
+
 class LeaveRequestOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

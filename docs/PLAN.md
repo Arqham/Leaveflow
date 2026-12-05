@@ -21,7 +21,7 @@ holidays added (B6).
 | B8 | app/services/leave_requests.py, app/routers/leave_requests.py, app/schemas/leave_requests.py, tests/test_create_request.py | create using B7 fn; Q3 precedence; days snapshot; used=0 row; OVERLAP/INSUFFICIENT_BALANCE/CROSS_YEAR/NO_WORKING_DAYS; inactive type 404 (Q7) | acceptance 1,2,5; each code; snapshot days; balance row created; inactive type 404 | done |
 | B9 | app/routers/leave_requests.py (edit), app/services/leave_requests.py (edit), app/routers/balances.py, app/services/balances.py, tests/test_read_endpoints.py | list/get scope (employee/manager/HR); filters; from/to overlap; page envelope, Q9; employee_id outside scope 403; balances ?year=, Q12, Q13 | scopes, filters, pagination, 403, balances no-row=allowance | done |
 | B10 | app/routers/leave_requests.py (edit), app/services/leave_requests.py (edit), tests/test_approve.py | manager-only 403; Q3 precedence; CAS rowcount PENDING→APPROVED; conditional balance UPDATE; deduct once; decided_by/at | ok deducts once; 403; second approve 409; insufficient 409; no negative; balance after approve reflects deduction | done |
-| B11 | app/routers/leave_requests.py (edit), app/services/leave_requests.py (edit), tests/test_reject_cancel.py | reject manager-only, decision_reason (Q6), no balance; cancel owner/PENDING/UTC today<start injected (Q10), no balance | reject/cancel ok; 403; 409 illegal; 409 window; used unchanged | not started |
+| B11 | app/routers/leave_requests.py (edit), app/services/leave_requests.py (edit), tests/test_decide_request.py | reject manager-only, decision_reason (Q6), no balance; cancel owner/PENDING/UTC today<start injected (Q10), no balance | reject/cancel ok; 403; 409 illegal; 409 window; used unchanged | done |
 | B12 | tests/test_concurrency.py | acceptance 4; two concurrent approves deduct once; SQLite busy_timeout=5000 | one 200/one 409; used == days | not started |
 | B13 | README.md, scripts/seed.py, tests/test_seed.py, requirements.txt (pinned) | Q1 seed first HR direct DB; pinned deps | seed creates HR; pinned requirements install | not started |
 | B14 | docs/design-note.md, docs/claude-usage.md, tests/test_openapi.py, docs/PLAN.md (final statuses only) | /docs; acceptance 6; final statuses | /docs + /openapi.json 200; ≥15 tests total | not started |
@@ -34,6 +34,7 @@ holidays added (B6).
 ## Implementation clarifications
 - Concurrency: CAS rowcount + conditional UPDATE rowcount. IntegrityError only for unique constraints (email, holiday date, balance tuple).
 - SQLite busy_timeout=5000 kept; B12 depends on it.
+- Q10 honoured: today injected into cancel_leave_request (None -> current UTC date).
 
 ## Remaining ambiguities (unresolved)
 None — Q13–Q17 resolved in docs/SPEC.md §Approved decisions.

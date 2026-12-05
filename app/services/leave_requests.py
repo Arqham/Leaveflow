@@ -66,9 +66,17 @@ def _decide_forbidden() -> AppError:
     return AppError("FORBIDDEN", 403, "You may not decide this request.")
 
 
-def _illegal_transition() -> AppError:
+def _illegal_transition(action: str = "approved") -> AppError:
     return AppError(
-        "ILLEGAL_TRANSITION", 409, "Only a pending request can be approved."
+        "ILLEGAL_TRANSITION", 409, f"Only a pending request can be {action}."
+    )
+
+
+def _cancel_window_closed() -> AppError:
+    return AppError(
+        "CANCEL_WINDOW_CLOSED",
+        409,
+        "A request can only be cancelled before its start date.",
     )
 
 
@@ -215,6 +223,77 @@ def approve_leave_request(
         raise _insufficient_balance(
             request.days, leave_type.yearly_allowance - used
         )
+
+    db.commit()
+    db.refresh(request)
+    return request
+
+
+def reject_leave_request(
+    db: Session, current: Employee, request_id: int, reason: str | None
+) -> LeaveRequest:
+    request = db.get(LeaveRequest, request_id)
+    if request is None:
+        raise _request_not_found()
+
+    owner = db.get(Employee, request.employee_id)
+    # SPEC Rules: only the employee's manager may reject; Q16 is the manager at decision time.
+    if owner is None or owner.manager_id != current.id:
+        raise _decide_forbidden()
+
+    if request.status != "PENDING":
+        raise _illegal_transition("rejected")
+
+    claimed = db.execute(
+        update(LeaveRequest)
+        .where(LeaveRequest.id == request.id, LeaveRequest.status == "PENDING")
+        .values(
+            status="REJECTED",
+            decision_reason=reason,
+            decided_by=current.id,
+            decided_at=datetime.now(UTC),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        raise _illegal_transition("rejected")
+
+    db.commit()
+    db.refresh(request)
+    return request
+
+
+def cancel_leave_request(
+    db: Session,
+    current: Employee,
+    request_id: int,
+    today: date | None = None,
+) -> LeaveRequest:
+    request = db.get(LeaveRequest, request_id)
+    if request is None:
+        raise _request_not_found()
+
+    # SPEC Rules: owner only.
+    if request.employee_id != current.id:
+        raise _decide_forbidden()
+
+    if request.status != "PENDING":
+        raise _illegal_transition("cancelled")
+
+    if today is None:
+        today = datetime.now(UTC).date()
+    # SPEC Rules: strictly today < start_date (Q10).
+    if today >= request.start_date:
+        raise _cancel_window_closed()
+
+    claimed = db.execute(
+        update(LeaveRequest)
+        .where(LeaveRequest.id == request.id, LeaveRequest.status == "PENDING")
+        .values(status="CANCELLED")
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        raise _illegal_transition("cancelled")
 
     db.commit()
     db.refresh(request)
