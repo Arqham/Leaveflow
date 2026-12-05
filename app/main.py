@@ -6,6 +6,7 @@ from sqlalchemy.orm import sessionmaker
 
 import app.models
 from app.db import Base, make_engine
+from app.errors import register_error_handlers
 
 
 def create_app(database_url: str | None = None) -> FastAPI:
@@ -20,6 +21,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     app = FastAPI(title="LeaveFlow", lifespan=lifespan)
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker(bind=engine)
+    register_error_handlers(app)
 
     @app.get("/health")
     def health():
