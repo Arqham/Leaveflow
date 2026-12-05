@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.errors import AppError
@@ -37,6 +37,15 @@ def _insufficient_balance(days: int, remaining: int) -> AppError:
         409,
         "Requested days exceed the remaining balance.",
         {"days": days, "remaining": remaining},
+    )
+
+
+def _invalid_range(from_: date, to: date) -> AppError:
+    return AppError(
+        "VALIDATION_ERROR",
+        422,
+        "from must be on or before to.",
+        {"from": from_.isoformat(), "to": to.isoformat()},
     )
 
 
@@ -140,3 +149,51 @@ def create_leave_request(
     db.commit()
     db.refresh(request)
     return request
+
+
+def list_leave_requests(
+    db: Session,
+    *,
+    current: Employee,
+    status: str | None,
+    employee_id: int | None,
+    from_: date | None,
+    to: date | None,
+    page: int,
+    page_size: int,
+) -> tuple[list[LeaveRequest], int]:
+    if from_ is not None and to is not None and from_ > to:
+        raise _invalid_range(from_, to)
+
+    if current.role == "hr":
+        scope = []
+    elif current.role == "manager":
+        reports = select(Employee.id).where(Employee.manager_id == current.id)
+        scope = [
+            or_(
+                LeaveRequest.employee_id == current.id,
+                LeaveRequest.employee_id.in_(reports),
+            )
+        ]
+    else:
+        scope = [LeaveRequest.employee_id == current.id]
+
+    conditions = list(scope)
+    if employee_id is not None:
+        conditions.append(LeaveRequest.employee_id == employee_id)
+    if status is not None:
+        conditions.append(LeaveRequest.status == status)
+    if from_ is not None:
+        conditions.append(LeaveRequest.end_date >= from_)
+    if to is not None:
+        conditions.append(LeaveRequest.start_date <= to)
+
+    total = db.scalar(select(func.count()).select_from(LeaveRequest).where(*conditions)) or 0
+    items = db.scalars(
+        select(LeaveRequest)
+        .where(*conditions)
+        .order_by(LeaveRequest.id.asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return list(items), total

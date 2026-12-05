@@ -27,3 +27,10 @@ class LeaveRequestOut(BaseModel):
     decided_by: int | None
     decided_at: datetime | None
     created_at: datetime
+
+
+class LeaveRequestList(BaseModel):
+    items: list[LeaveRequestOut]
+    page: int
+    page_size: int
+    total: int

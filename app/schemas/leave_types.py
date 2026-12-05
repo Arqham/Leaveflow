@@ -44,3 +44,12 @@ class LeaveTypeOut(BaseModel):
     name: str
     yearly_allowance: int
     is_active: bool
+
+
+class BalanceOut(BaseModel):
+    leave_type_id: int
+    leave_type_name: str
+    year: int
+    yearly_allowance: int
+    used: int
+    remaining: int
