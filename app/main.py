@@ -7,6 +7,7 @@ from sqlalchemy.orm import sessionmaker
 import app.models
 from app.db import Base, make_engine
 from app.errors import register_error_handlers
+from app.routers.employees import router as employees_router
 
 
 def create_app(database_url: str | None = None) -> FastAPI:
@@ -22,6 +23,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker(bind=engine)
     register_error_handlers(app)
+    app.include_router(employees_router)
 
     @app.get("/health")
     def health():
