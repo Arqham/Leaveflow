@@ -9,6 +9,7 @@ from app.db import Base, make_engine
 from app.errors import register_error_handlers
 from app.routers.employees import router as employees_router
 from app.routers.holidays import router as holidays_router
+from app.routers.leave_requests import router as leave_requests_router
 from app.routers.leave_types import router as leave_types_router
 
 
@@ -28,6 +29,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     app.include_router(employees_router)
     app.include_router(leave_types_router)
     app.include_router(holidays_router)
+    app.include_router(leave_requests_router)
 
     @app.get("/health")
     def health():
