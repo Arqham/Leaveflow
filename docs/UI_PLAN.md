@@ -1,8 +1,8 @@
 # LeaveFlow — web UI plan
 
-Status: **planned, not implemented**. This document is the contract for the UI
-blocks U1–U5. The API and `docs/SPEC.md` stay frozen; the UI is a demo client on
-top of the existing 20 operations.
+Status: **planned, not implemented**; §8 is the D1 design contract. This
+document covers the UI blocks U1–U5. The API and `docs/SPEC.md` stay frozen; the
+UI is a demo client on top of the existing 20 operations.
 
 - Repo state when written: `master` at `350da0e`, tag `v1.1`, tree clean.
 - Existing suite: 130 tests passing. It must stay green after every block.
@@ -50,7 +50,8 @@ Existing FastAPI API (unchanged)
 - `app/main.py` mounts `StaticFiles(directory=<repo>/web, html=True)` at `/ui`.
   The directory is resolved absolutely from `app/main.py`, so tests and uvicorn
   work from any cwd.
-- One page, no router. Tabs are sections toggled by a small `showTab()` helper.
+- One page, no router. Sections are toggled by a small `showSection()` helper;
+  the navigation is a sidebar (see §8.1).
 - `app.js` has no build step and no imports. One IIFE or plain top-level code.
 
 ## 4. Identity and roles
@@ -71,16 +72,16 @@ The bar has a select with those six and a free-text id field for any other row.
 On change the UI calls `GET /employees/{id}` — self-read is allowed for every
 role — and uses the response for name and role. A 401 clears the identity.
 
-Role decides the tabs:
+Role decides the sections:
 
-| Tab | Visible to | Data |
+| Section | Visible to | Data |
 |---|---|---|
 | My leave | everyone | own requests + own balances |
 | Team | manager | `GET /leave-requests?status=PENDING`, own row excluded |
 | All requests | hr | `GET /leave-requests`, read-only |
 | Admin | hr | employees, types, holidays |
 
-HR cannot approve unless HR is that employee's manager. The Team tab is
+HR cannot approve unless HR is that employee's manager. The Team section is
 manager-only for that reason; Asha's ability to approve Maya/Rohan is a manager
 relationship, not an HR power.
 
@@ -137,8 +138,8 @@ const state = {
 Deliverables:
 
 - `StaticFiles` mount at `/ui` with `html=True`, absolute directory.
-- Page skeleton: brand header, identity bar (select + custom id + Use), tab bar,
-  main panels, toast container.
+- Page skeleton: sidebar (brand, identity block with select + custom id + Use,
+  section nav), main pane, toast container.
 - `api()` wrapper, envelope parsing, toast, `setIdentity(id)`.
 - "My leave" panel with balance cards: type name, allowance, used, remaining.
 - Tabs other than "My leave" exist but are empty placeholders.
@@ -177,11 +178,11 @@ see 409 `CANCEL_WINDOW_CLOSED`.
 
 Deliverables:
 
-- "Team" tab only for `role === "manager"`; queue from
+- "Team" section only for `role === "manager"`; queue from
   `GET /leave-requests?status=PENDING`, excluding `employee_id === me.id`.
 - Approve and reject buttons. Reject asks for an optional reason and sends
   `{"reason": ...}`. Refresh queue and the affected employee's balances.
-- "All requests" tab only for `role === "hr"`, read-only.
+- "All requests" section only for `role === "hr"`, read-only.
 - Envelope errors are shown, including 409 `ILLEGAL_TRANSITION` and 403.
 
 **Acceptance:** as Maya, approve Priya's pending request and see balances move
@@ -193,7 +194,7 @@ once; as Rohan, Priya's request is not in the queue; as Asha, no approve buttons
 
 Deliverables:
 
-- "Admin" tab only for `role === "hr"`.
+- "Admin" section only for `role === "hr"`.
 - Employees: list (`page_size=100`), create (name, email, role, optional
   manager), delete. Show 409 `IN_USE` and 422 `details`.
 - Leave types: list, create, edit `yearly_allowance` via `PATCH`, delete. Show
@@ -211,22 +212,113 @@ type shows `IN_USE`; lowering an allowance below used shows
 
 Deliverables:
 
-- README "Web UI" section: URL, seeded identities, tabs, demo-only identity
+- README "Web UI" section: URL, seeded identities, sections, demo-only identity
   note.
 - Design note: one paragraph on static files, no framework, API as the only
   source of truth.
 - PLAN rows U1–U4 final.
 - Full suite green; manual browser pass as Priya, Maya and Asha.
 
-## 8. Visual direction
+## 8. Visual design spec
 
-- Light background, navy `#1F2A44` header, teal `#2A9D8F` accents, amber
-  `#E9A23B` for warnings, `#F3F5F7` panels.
-- System font stack (`Segoe UI`, `system-ui`), no external fonts.
-- Status badges: PENDING amber, APPROVED teal, REJECTED red, CANCELLED grey.
-- Cards with 8px radius, one subtle border, no shadows.
-- Responsive: single column under 760px; tab bar scrolls horizontally.
-- Every input has a label; buttons have `type="button"` unless submitting.
+Contract for `web/styles.css`; U1–U4 invent nothing outside this section.
+
+### 8.1 App shell
+
+- ≥900px: fixed 240px sidebar (brand, identity, section nav, demo note); content
+  max 1120px, 32px gutter.
+- 640–899px: same markup as a sticky top bar — brand and identity, then a
+  horizontally scrolling nav row.
+- <640px incl. 360px: one column, 16px gutter, stacked cards, full-width
+  buttons, scrolling nav.
+- Spacing 4/8/12/16/24/32/48 only; title 8px above the first card, cards 16px
+  apart.
+
+### 8.2 Tokens
+
+- All on `:root`, light only; measured contrast in brackets.
+- Surfaces `--surface #FFFFFF`, `--page #F3F5F7`; `--line #DFE3EA` hairlines
+  only; `--control-border #7A8496` (3.8:1) on inputs, selects and secondary
+  buttons, where the outline is how the control is found (WCAG 1.4.11).
+- Text `--ink #1F2937` (15:1), `--muted #5B6475` (6.0:1 white, 5.4:1 page);
+  brand `--navy #1F2A44` (14:1), `--teal #1B6E63` (6.1:1); danger
+  `--danger #B42318` (6.6:1). `--teal-mark #2A9D8F` is 3.0:1 — decoration only.
+- Type 12/14/16/20/26/32; body 16/1.5, headings 1.25; weights 400/600; system
+  stack, no external font. Radii 6/10/999; one 1px border, no shadows.
+- Focus `outline: 2px solid var(--teal); outline-offset: 2px` on
+  `:focus-visible`; never remove an outline without a replacement.
+- Status pills, word always present: PENDING `#FDF3E3`/`#8A5A12`, APPROVED
+  `#E6F4F1`/`#1B6E63`, REJECTED `#FDECEA`/`#B42318`, CANCELLED
+  `#EEF0F3`/`#4A5468`.
+
+### 8.3 Components
+
+- Buttons 40px (36 compact): primary navy fill/white text, secondary white with
+  `--control-border`, danger white with red text/border (solid red only on the
+  dialog confirm), ghost text-only for row Cancel. In flight: trigger disabled,
+  form `aria-busy="true"`, label "Requesting…"/"Approving…".
+- Field: visible `<label for>`, hint via `aria-describedby`, error in `--danger`
+  with `role="alert"` and `aria-invalid="true"`; never clear input. Every input
+  has a label; buttons are `type="button"` unless submitting.
+- Card 10px radius, 1px `--line`, 16–24px padding. Request row: type and dates
+  as title, `days` and pill right, reason/decision reason muted, actions
+  bottom-right.
+- Toast `aria-live="polite"` (success auto-dismisses, errors stay). Confirm
+  dialog is native `<dialog>` + `showModal()`: browser handles Escape, focus trap
+  and focus return; Cancel is first and focused. Empty state: one sentence plus
+  one next action. Loading: `aria-busy` plus muted "Loading…", never a blank
+  page.
+
+### 8.4 Interaction
+
+- One primary action per screen: "Request leave" (My leave), "Approve" per row
+  (Team), the active subsection's "Add" (Admin); no competing filled button.
+- Disable the trigger and its form in flight; double submit must be impossible.
+- Cancel leave, reject and deletes go through the confirm dialog, naming the
+  record and consequence. No `alert()`, `confirm()` or `prompt()`; no
+  `innerHTML` with API data — use `textContent`/`createElement`.
+- Errors focus the offending field; a closed dialog returns focus to its trigger;
+  Escape closes only the dialog.
+- Always render "Cancel request" for your own PENDING row; if leave has started,
+  disable it with "Leave has started" so the server owns the rule.
+
+### 8.5 Microcopy
+
+- Statuses: Pending, Approved, Rejected, Cancelled — never the raw enum.
+- Errors say what happened and what to do from a code→sentence map; the API
+  `message` stays beneath in muted text. CANCEL_WINDOW_CLOSED → "This leave has
+  already started, so it can't be cancelled."
+- Empty: "No leave requests yet. Use the form above to request your first
+  leave." / "No pending requests. Your team's requests will appear here." / "No
+  requests match these filters."
+- Dates "Mon 12 Jan 2026"; `days` always followed by "days".
+
+### 8.6 Accessibility
+
+- WCAG 2.2 AA: body ≥4.5:1, large text and control outlines ≥3:1.
+- `header`/`nav`/`main` landmarks; "Skip to content" first in tab order;
+  `aria-current="page"` on the active nav item.
+- Keyboard-only must complete: choose identity → create → reach a row → cancel
+  via dialog → (manager) approve; focus ring always visible.
+- `role="alert"` for field errors, `aria-live="polite"` for toasts, `aria-busy`
+  for loading; controls are `<button>`, never clickable `<div>`. At 360px every
+  interactive control is at least 44px tall.
+
+### 8.7 Ten-point UX acceptance checklist
+
+1. 1440px: sidebar visible, one primary action per screen, nothing overflows.
+2. 768px: nav is a scrolling top row; content stays one readable column.
+3. 360px: no horizontal scroll; buttons full width; targets at least 44px.
+4. Keyboard only: Tab order identity → form → rows; focus ring always visible.
+5. Create a request; the toast shows the `days` the server returned.
+6. Cancel: the dialog names the request; Escape dismisses and changes nothing.
+7. Cancel again and confirm: the row becomes Cancelled without a reload.
+8. As a manager approve; double-click Approve — one succeeds, the other shows
+   ILLEGAL_TRANSITION as a human sentence.
+9. Overlapping range: error under the field, focus jumps there, text says what
+   to change.
+10. Throttle the network: in-flight controls are disabled and say what they are
+    doing; no double submit is possible.
 
 ## 9. Verification
 
@@ -261,7 +353,7 @@ serve the demo.
 | Root route changes OpenAPI | no `GET /`; `/ui/` is the entry point |
 | XSS through API strings | `textContent` only |
 | Role detection fails for custom ids | `GET /employees/{id}` self-read; 401 clears identity |
-| HR sees approve buttons it cannot use | Team tab is manager-only; HR gets read-only list |
+| HR sees approve buttons it cannot use | Team section is manager-only; HR gets read-only list |
 | `days` drift | never computed in JS |
 
 ## 12. Execution protocol
@@ -300,6 +392,7 @@ behaviour with docs/SPEC.md, propose the smallest fix, and wait for APPROVE.
 
 | Block | Status |
 |---|---|
+| D1 UI design spec (§8) | done |
 | U1 shell, identity, balances | planned |
 | U2 employee flows | planned |
 | U3 manager + HR read-only | planned |
