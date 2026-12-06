@@ -178,15 +178,23 @@ see 409 `CANCEL_WINDOW_CLOSED`.
 
 Deliverables:
 
-- "Team" section only for `role === "manager"`; queue from
-  `GET /leave-requests?status=PENDING`, excluding `employee_id === me.id`.
+- Team queue from `GET /leave-requests?status=PENDING`. A manager's list is
+  already scoped by the API to their reports, so only `employee_id === me.id`
+  is dropped. HR's list is scoped to **all** requests, so HR filters the queue
+  to employees whose `manager_id` is the caller. The section shows when
+  `role === "manager"` or that decidable queue is non-empty; the filter exists
+  because the API authorises a decision by relationship, not by role.
 - Approve and reject buttons. Reject asks for an optional reason and sends
-  `{"reason": ...}`. Refresh queue and the affected employee's balances.
+  `{"reason": ...}`; a blank reason sends `{}`. Refresh the queue after a
+  decision.
 - "All requests" section only for `role === "hr"`, read-only.
 - Envelope errors are shown, including 409 `ILLEGAL_TRANSITION` and 403.
 
-**Acceptance:** as Maya, approve Priya's pending request and see balances move
-once; as Rohan, Priya's request is not in the queue; as Asha, no approve buttons.
+**Acceptance:** as Maya, approve Priya's pending request and see it approved
+once; approve again and see 409 `ILLEGAL_TRANSITION`. As Rohan, Priya's request
+is not in the queue. As Asha (HR, and manager of Maya and Rohan), Team shows
+Maya's and Rohan's pending rows and she can approve them; Priya's request never
+appears in her queue. All requests stays read-only with no decision controls.
 
 ### U4 — HR admin
 
@@ -279,8 +287,11 @@ Contract for `web/styles.css`; U1–U4 invent nothing outside this section.
   `innerHTML` with API data — use `textContent`/`createElement`.
 - Errors focus the offending field; a closed dialog returns focus to its trigger;
   Escape closes only the dialog.
-- Always render "Cancel request" for your own PENDING row; if leave has started,
-  disable it with "Leave has started" so the server owns the rule.
+- Always render "Cancel request" **and keep it enabled** for your own PENDING
+  row. When leave has started, show a muted "Leave has started" hint; the click
+  still reaches the server and the real `409 CANCEL_WINDOW_CLOSED` is rendered
+  inline and as a toast. A disabled control would make the §7-U2 acceptance
+  step impossible to perform.
 
 ### 8.5 Microcopy
 
@@ -393,8 +404,8 @@ behaviour with docs/SPEC.md, propose the smallest fix, and wait for APPROVE.
 | Block | Status |
 |---|---|
 | D1 UI design spec (§8) | done |
-| U1 shell, identity, balances | planned |
-| U2 employee flows | planned |
-| U3 manager + HR read-only | planned |
-| U4 HR admin | planned |
-| U5 docs + verification | planned |
+| U1 shell, identity, balances | done |
+| U2 employee flows | done |
+| U3 manager + HR read-only | done |
+| U4 HR admin | done |
+| U5 docs + verification | done (manual pass pending) |

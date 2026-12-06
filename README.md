@@ -90,6 +90,50 @@ reports' requests, and HR sees all of them.
 5. Check `GET /employees/4/balances` to see `used` increase by `days`, and
    `GET /leave-requests?status=APPROVED` to see the decision.
 
+## Web UI
+
+The demo client is plain HTML, CSS and JavaScript served by the same FastAPI
+app at **`/ui/`** — no framework, no build step, no CDN.
+
+Start the server and open `http://127.0.0.1:8000/ui/`.
+
+Switch identity with the select in the sidebar, or type any employee id
+(digits only, up to 18). The six seeded identities are:
+
+| id | Name | Role |
+|---|---|---|
+| 1 | Asha | hr |
+| 2 | Maya | manager |
+| 3 | Rohan | manager |
+| 4 | Priya | employee |
+| 5 | Omar | employee |
+| 6 | Neha | employee |
+
+The sidebar shows the sections that identity can use:
+
+| Section | Shown to | What it does |
+|---|---|---|
+| My leave | everyone | Balances, own requests, create and cancel |
+| Your team - pending | anyone with decididable requests | Approve or reject |
+| All requests | HR | Every request, read-only |
+| Admin | HR | Employees, leave types, holidays |
+
+Two things are worth knowing when you demo this:
+
+- **The identity is a header, not a login.** `X-Employee-Id` is a demo
+  convenience with no password or token. Do not expose it on an untrusted
+  network.
+- **Your team - pending is decided by data, not by role.** A decision is
+  authorised by the manager relationship, so the section appears for a manager,
+  and for HR when HR is the manager of someone with a pending request (in the
+  seed, Asha manages Maya and Rohan). It never lists requests you cannot decide.
+
+The UI has **no automated JavaScript tests**: there is no JS test runner and no
+new dependency is allowed. `tests/test_ui.py` checks that the files are served,
+that the OpenAPI contract still has exactly 20 operations, and that `app.js`
+uses no unsafe DOM APIs and calls only the known routes. Behaviour is verified
+by the manual pass in `docs/UI_PLAN.md` §8.7.
+
 ## Known limitations
 
 - Only the employee's own manager can approve or reject; HR is allowed only when

@@ -1,8 +1,10 @@
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from sqlalchemy.orm import sessionmaker
+from starlette.staticfiles import StaticFiles
 
 import app.models
 from app.db import Base, make_engine
@@ -27,6 +29,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker(bind=engine)
     register_error_handlers(app)
+    web_dir = Path(__file__).resolve().parent.parent / "web"
+    app.mount("/ui", StaticFiles(directory=web_dir, html=True), name="ui")
     app.include_router(employees_router)
     app.include_router(leave_types_router)
     app.include_router(holidays_router)

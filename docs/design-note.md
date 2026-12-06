@@ -89,6 +89,28 @@ Q15. `from > to` is 422 with details `{from, to}`.
 Q16. Approval authority is the employee's manager at decision time, not creation time.
 Q17. Deliverables are split: B13 is seed/README/requirements, B14 is the docs and OpenAPI test.
 
+## Web UI
+
+`web/` holds one page: `index.html`, `styles.css`, and `app.js`. `app/main.py`
+mounts it with Starlette `StaticFiles` at `/ui`, so the UI ships with the same
+process and the same test run. There is no framework, no build step, and no new
+dependency: the browser loads the files as written.
+
+The UI is a client, not a second implementation. It never computes `days`,
+balances, overlap or permissions; it asks the API and formats the answer.
+`app.js` sends `X-Employee-Id`, parses the one error envelope into a typed
+error, and renders each code as a sentence. Every string that came from the
+server is written with `textContent`, so API data can never become markup.
+
+The one judgement the UI makes is which controls to show. That is a display
+filter over server fields (`role`, `is_active`, `employee_id`, `start_date`),
+and it only ever *removes* a button the server would refuse; it never lets an
+action succeed that the API would reject. The clearest example is the Team
+section: the API authorises a decision by `owner.manager_id`, so the UI shows
+Team when the pending list it may decide is non-empty, not when the role is
+`manager`. Asha is HR, but she manages Maya and Rohan, so she sees their
+requests and the API accepts her decisions.
+
 ## Known limitations
 
 - Authentication is one header, `X-Employee-Id`, with no password, token, or

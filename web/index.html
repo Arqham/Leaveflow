@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LeaveFlow</title>
+  <link rel="stylesheet" href="/ui/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="shell">
+    <header class="sidebar" id="sidebar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>LeaveFlow</span>
+      </div>
+
+      <div class="identity">
+        <label for="identity-select">Signed in as</label>
+        <select id="identity-select">
+          <option value="1">Asha (HR)</option>
+          <option value="2">Maya (Manager)</option>
+          <option value="3">Rohan (Manager)</option>
+          <option value="4">Priya (Employee)</option>
+          <option value="5">Omar (Employee)</option>
+          <option value="6">Neha (Employee)</option>
+        </select>
+
+        <label for="identity-custom">Other employee id</label>
+        <div class="identity-row">
+          <input id="identity-custom" type="text" inputmode="numeric"
+                 pattern="[0-9]*" maxlength="18" autocomplete="off"
+                 aria-describedby="identity-hint">
+          <button id="identity-use" type="button" class="btn btn-secondary">Use</button>
+        </div>
+        <p class="hint sr-only" id="identity-hint">Digits only, up to 18.</p>
+        <p class="me-summary" id="me-summary">No one selected.</p>
+      </div>
+
+      <nav aria-label="Sections">
+        <ul class="nav-list">
+          <li><button type="button" class="nav-item" data-section="my-leave">My leave</button></li>
+          <li><button type="button" class="nav-item" data-section="team" hidden>Your team - pending</button></li>
+          <li><button type="button" class="nav-item" data-section="all-requests" hidden>All requests</button></li>
+          <li><button type="button" class="nav-item" data-section="admin" hidden>Admin</button></li>
+        </ul>
+      </nav>
+
+      <p class="demo-note">Demo only — identity is a header, not a login.</p>
+    </header>
+
+    <main id="main">
+      <section class="panel" id="section-my-leave" aria-labelledby="my-leave-title">
+        <div class="panel-head">
+          <h1 id="my-leave-title">My leave</h1>
+          <p class="muted" id="my-leave-subtitle"></p>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Balances</h2></div>
+          <div id="balances" aria-busy="false"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Request leave</h2></div>
+          <form id="create-form" novalidate>
+            <div class="field">
+              <label for="create-type">Leave type</label>
+              <select id="create-type" class="input" required></select>
+            </div>
+            <div class="field">
+              <label for="create-start">Start date</label>
+              <input id="create-start" class="input" type="date" required>
+            </div>
+            <div class="field">
+              <label for="create-end">End date</label>
+              <input id="create-end" class="input" type="date" required>
+            </div>
+            <div class="field">
+              <label for="create-reason">Reason (optional)</label>
+              <textarea id="create-reason"></textarea>
+            </div>
+            <div id="create-error"></div>
+            <button id="create-submit" type="submit" class="btn btn-primary" disabled>Request leave</button>
+          </form>
+        </div>
+
+        <div class="panel-head">
+          <h2>My requests</h2>
+        </div>
+        <div id="my-requests-error"></div>
+        <div id="my-requests" aria-busy="false"></div>
+        <div id="my-requests-note"></div>
+      </section>
+
+      <section class="panel" id="section-team" aria-labelledby="team-title" hidden>
+        <div class="panel-head">
+          <h1 id="team-title">Your team - pending</h1>
+          <p class="muted">Requests waiting for your decision.</p>
+        </div>
+        <div id="team-queue-error"></div>
+        <div id="team-queue" aria-busy="false"></div>
+        <div id="team-note"></div>
+      </section>
+
+      <section class="panel" id="section-all-requests" aria-labelledby="all-title" hidden>
+        <div class="panel-head">
+          <h1 id="all-title">All requests</h1>
+          <p class="muted">Read-only view of every leave request.</p>
+        </div>
+        <div id="all-requests" aria-busy="false"></div>
+        <div id="all-note"></div>
+      </section>
+
+      <section class="panel" id="section-admin" aria-labelledby="admin-title" hidden>
+        <div class="panel-head">
+          <h1 id="admin-title">Admin</h1>
+          <p class="muted">Employees, leave types and holidays.</p>
+        </div>
+        <div class="card" id="admin-employees-card">
+          <div class="card-head"><h2>Employees</h2></div>
+          <form id="employee-form" novalidate>
+            <div class="field">
+              <label for="employee-name">Name</label>
+              <input id="employee-name" class="input" type="text" maxlength="100" required>
+            </div>
+            <div class="field">
+              <label for="employee-email">Email</label>
+              <input id="employee-email" class="input" type="email" maxlength="255" required>
+            </div>
+            <div class="field">
+              <label for="employee-role">Role</label>
+              <select id="employee-role" class="input">
+                <option value="employee">Employee</option>
+                <option value="manager">Manager</option>
+                <option value="hr">HR</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="employee-manager">Manager (optional)</label>
+              <select id="employee-manager" class="input"></select>
+            </div>
+            <div id="employee-error"></div>
+            <button id="employee-submit" type="submit" class="btn btn-primary">Add employee</button>
+          </form>
+          <div id="admin-employees" aria-busy="false"></div>
+        </div>
+
+        <div class="card" id="admin-types-card">
+          <div class="card-head"><h2>Leave types</h2></div>
+          <form id="type-form" novalidate>
+            <div class="field">
+              <label for="type-name">Name</label>
+              <input id="type-name" class="input" type="text" maxlength="50" required>
+            </div>
+            <div class="field">
+              <label for="type-allowance">Yearly allowance</label>
+              <input id="type-allowance" class="input" type="number" min="1" required>
+            </div>
+            <div id="type-error"></div>
+            <button id="type-submit" type="submit" class="btn btn-secondary">Add leave type</button>
+          </form>
+          <div id="admin-types" aria-busy="false"></div>
+        </div>
+
+        <div class="card" id="admin-holidays-card">
+          <div class="card-head">
+            <h2>Holidays</h2>
+            <div class="field">
+              <label for="holiday-year">Year</label>
+              <select id="holiday-year" class="input"></select>
+            </div>
+          </div>
+          <form id="holiday-form" novalidate>
+            <div class="field">
+              <label for="holiday-name">Name</label>
+              <input id="holiday-name" class="input" type="text" maxlength="100" required>
+            </div>
+            <div class="field">
+              <label for="holiday-date">Date</label>
+              <input id="holiday-date" class="input" type="date" required>
+            </div>
+            <div id="holiday-error"></div>
+            <button id="holiday-submit" type="submit" class="btn btn-secondary">Add holiday</button>
+          </form>
+          <div id="admin-holidays" aria-busy="false"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast-region" id="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <div class="dialog-body">
+      <h2 id="confirm-title">Confirm</h2>
+      <p id="confirm-body"></p>
+      <div class="field" id="confirm-reason-field" hidden>
+        <label for="confirm-reason">Reason (optional)</label>
+        <textarea id="confirm-reason"></textarea>
+      </div>
+      <div class="dialog-actions">
+        <button id="confirm-cancel" type="button" class="btn btn-secondary">Cancel</button>
+        <button id="confirm-ok" type="button" class="btn btn-primary">Confirm</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/ui/app.js"></script>
+</body>
+</html>

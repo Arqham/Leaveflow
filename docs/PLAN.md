@@ -26,6 +26,11 @@ holidays added (B6).
 | B13 | README.md, scripts/seed.py, tests/test_seed.py, requirements.txt (pinned) | Q1 seed first HR direct DB; pinned deps | seed creates HR; pinned requirements install | done |
 | B14 | docs/design-note.md, docs/claude-usage.md, tests/test_openapi.py, docs/PLAN.md (final statuses only) | /docs; acceptance 6; final statuses | /docs + /openapi.json 200; ≥15 tests total | done |
 | B15 | app/errors.py, app/deps.py, app/main.py, tests/test_openapi.py, docs/design-note.md, docs/PLAN.md | OpenAPI: declare X-Employee-Id apiKey scheme and ErrorEnvelope for 401/403/404/409/422; no behaviour change | apiKey scheme present; 422 $ref is ErrorEnvelope; 130 tests pass | done |
+| U1 | web/index.html, web/styles.css, web/app.js, app/main.py (mount only), tests/test_ui.py | Static UI at /ui: shell, identity, balances, api() envelope parsing, toast, dialog | /ui/ and assets served; OpenAPI still exactly 20 operations, no /ui path; unsafe DOM absent; only known routes called | done |
+| U2 | web/index.html, web/app.js, web/styles.css | My requests list, create form (server-computed days), cancel with confirm; Cancel always rendered for own PENDING row | days come from the server; used stays 0 on create; 409 CANCEL_WINDOW_CLOSED reachable | done |
+| U3 | web/app.js, web/index.html, web/styles.css | Team pending queue, approve, reject (blank reason sends {}); HR read-only All requests | Team gate is data-driven; Asha sees Maya and Rohan, not Priya; double-approve gives ILLEGAL_TRANSITION | done |
+| U4 | web/app.js, web/index.html, web/styles.css | HR Admin: employees, leave types, holidays | IN_USE, ALLOWANCE_BELOW_USED and 422 details rendered | done |
+| U5 | README.md, docs/design-note.md, docs/PLAN.md, docs/UI_PLAN.md | Web UI docs, design-note paragraph, status rows, §8.4 Cancel amendment | docs match behaviour; no JS test runner stated | done |
 
 ## Riskiest 3
 - B8: most interacting create rules; precedence order must be exact (Q3).
