@@ -1,0 +1,307 @@
+# LeaveFlow — web UI plan
+
+Status: **planned, not implemented**. This document is the contract for the UI
+blocks U1–U5. The API and `docs/SPEC.md` stay frozen; the UI is a demo client on
+top of the existing 20 operations.
+
+- Repo state when written: `master` at `350da0e`, tag `v1.1`, tree clean.
+- Existing suite: 130 tests passing. It must stay green after every block.
+- UI stack: plain HTML/CSS/JS served by Starlette `StaticFiles`. **No new
+  dependency, no build step, no CDN.**
+
+---
+
+## 1. Goal
+
+Give a reviewer a clickable client for the API: switch identity, see balances,
+create and cancel leave, approve or reject as a manager, and manage master data
+as HR. It is a demo, not a product: no login, no client-side business rules, no
+framework.
+
+## 2. Hard constraints
+
+1. No new packages. `requirements.txt` is not touched.
+2. No `GET /` route. The UI is mounted at `/ui`; `tests/test_openapi.py` pins
+   exactly 20 operations and must keep passing.
+3. No API changes: no new routes, fields, status codes or messages.
+4. No client-side calculation of `days`, balances or permissions. The server is
+   the only source of truth; the UI hides actions that are obviously impossible.
+5. API strings are rendered with `textContent` / `createElement`, never with
+   `innerHTML`. No XSS.
+6. One block per session. Only the files listed for that block.
+7. Every block ends with real pytest output, a diff summary, an explanation in
+   plain English, a `docs/PLAN.md` row, and one commit with explicit paths.
+
+## 3. Architecture
+
+```
+browser
+  |
+  |  GET /ui/  ->  web/index.html
+  |  GET /ui/app.js, /ui/styles.css
+  v
+StaticFiles mount (Starlette)
+  |
+  |  fetch() with X-Employee-Id
+  v
+Existing FastAPI API (unchanged)
+```
+
+- `app/main.py` mounts `StaticFiles(directory=<repo>/web, html=True)` at `/ui`.
+  The directory is resolved absolutely from `app/main.py`, so tests and uvicorn
+  work from any cwd.
+- One page, no router. Tabs are sections toggled by a small `showTab()` helper.
+- `app.js` has no build step and no imports. One IIFE or plain top-level code.
+
+## 4. Identity and roles
+
+The API cannot list employees for a non-HR caller (`GET /employees` is HR-only),
+so the picker is seeded:
+
+| id | Name | Role |
+|---|---|---|
+| 1 | Asha | hr |
+| 2 | Maya | manager |
+| 3 | Rohan | manager |
+| 4 | Priya | employee |
+| 5 | Omar | employee |
+| 6 | Neha | employee |
+
+The bar has a select with those six and a free-text id field for any other row.
+On change the UI calls `GET /employees/{id}` — self-read is allowed for every
+role — and uses the response for name and role. A 401 clears the identity.
+
+Role decides the tabs:
+
+| Tab | Visible to | Data |
+|---|---|---|
+| My leave | everyone | own requests + own balances |
+| Team | manager | `GET /leave-requests?status=PENDING`, own row excluded |
+| All requests | hr | `GET /leave-requests`, read-only |
+| Admin | hr | employees, types, holidays |
+
+HR cannot approve unless HR is that employee's manager. The Team tab is
+manager-only for that reason; Asha's ability to approve Maya/Rohan is a manager
+relationship, not an HR power.
+
+## 5. Screens and API calls
+
+| Screen | Calls |
+|---|---|
+| Identity | `GET /employees/{id}` |
+| Balances | `GET /employees/{id}/balances?year=<current>` |
+| My leave list | `GET /leave-requests?page_size=100` (scoped) |
+| Create request | `GET /leave-types`, `POST /leave-requests` |
+| Cancel | `POST /leave-requests/{id}/cancel` |
+| Team queue | `GET /leave-requests?status=PENDING&page_size=100` |
+| Approve / reject | `POST /leave-requests/{id}/approve`, `.../reject` |
+| HR all requests | `GET /leave-requests?page_size=100` |
+| Admin employees | `GET/POST/DELETE /employees...` |
+| Admin types | `GET/POST/PATCH/DELETE /leave-types...` |
+| Admin holidays | `GET/POST/DELETE /holidays...` |
+
+Lists are capped at 100 rows in v1. If `total > 100`, the UI shows
+"showing first 100" — no pagination controls. Documented limitation.
+
+## 6. State, errors, rendering
+
+```js
+const state = {
+  me: null,          // {id, name, role, manager_id}
+  types: [],         // GET /leave-types
+  balances: [],      // GET /employees/{me.id}/balances
+  requests: [],      // GET /leave-requests (scoped)
+  queue: [],         // GET /leave-requests?status=PENDING (manager)
+  admin: { employees: [], types: [], holidays: [] }
+};
+```
+
+- `api(path, {method, body})` adds `X-Employee-Id`, sends JSON when there is a
+  body, and returns parsed JSON. On `!ok` it parses
+  `{"error":{code,message,details}}` and throws a typed error.
+- `204` returns `null` (delete responses have no body).
+- Errors render as `code — message`, with `details` on a second line. Toasts
+  are `aria-live="polite"`; form errors also appear inline next to the form.
+- 401: clear `state.me`, show "not authorized", focus the identity select.
+- 403: keep the session, show the envelope (for example "HR role required").
+- Loading: disable the submit button and show "Working…".
+- Empty states: "No requests yet", "No pending requests".
+
+## 7. Blocks
+
+### U1 — shell, identity, balances
+
+**Files:** `web/index.html`, `web/styles.css`, `web/app.js`,
+`app/main.py` (mount only), `tests/test_ui.py`, `docs/PLAN.md`
+
+Deliverables:
+
+- `StaticFiles` mount at `/ui` with `html=True`, absolute directory.
+- Page skeleton: brand header, identity bar (select + custom id + Use), tab bar,
+  main panels, toast container.
+- `api()` wrapper, envelope parsing, toast, `setIdentity(id)`.
+- "My leave" panel with balance cards: type name, allowance, used, remaining.
+- Tabs other than "My leave" exist but are empty placeholders.
+- `tests/test_ui.py`:
+  - `GET /ui/` is 200 and `text/html`;
+  - `GET /ui/app.js` and `/ui/styles.css` are 200;
+  - `GET /openapi.json` still has exactly 20 operations;
+  - no OpenAPI path starts with `/ui`.
+
+**Acceptance:** pytest green (130 + new); choosing 4, 2 and 1 shows Priya, Maya
+and Asha with the right balances.
+
+### U2 — employee flows
+
+**Files:** `web/index.html`, `web/app.js`, `web/styles.css`, `docs/PLAN.md`
+
+Deliverables:
+
+- "My leave": list of own requests, newest first for display, with type name,
+  dates, `days`, status badge, reason.
+- New request form: active types only, `start_date`, `end_date`, optional
+  reason. `POST /leave-requests`. On success show the server's `days` in the
+  toast and refresh list + balances.
+- Cancel button only when the row is mine, `PENDING`, and `start_date` is after
+  today (ISO string compare). `POST .../cancel` with a confirm step. Render
+  `CANCEL_WINDOW_CLOSED` and `ILLEGAL_TRANSITION` visibly.
+- No day arithmetic in JS.
+
+**Acceptance:** as Priya, create `2026-01-12 → 2026-01-16` and see `days 4`;
+balances stay `used 0`; cancel a 2027 request (200); cancel a past request and
+see 409 `CANCEL_WINDOW_CLOSED`.
+
+### U3 — manager approvals, HR read-only
+
+**Files:** `web/app.js`, `web/index.html`, `web/styles.css`, `docs/PLAN.md`
+
+Deliverables:
+
+- "Team" tab only for `role === "manager"`; queue from
+  `GET /leave-requests?status=PENDING`, excluding `employee_id === me.id`.
+- Approve and reject buttons. Reject asks for an optional reason and sends
+  `{"reason": ...}`. Refresh queue and the affected employee's balances.
+- "All requests" tab only for `role === "hr"`, read-only.
+- Envelope errors are shown, including 409 `ILLEGAL_TRANSITION` and 403.
+
+**Acceptance:** as Maya, approve Priya's pending request and see balances move
+once; as Rohan, Priya's request is not in the queue; as Asha, no approve buttons.
+
+### U4 — HR admin
+
+**Files:** `web/app.js`, `web/index.html`, `web/styles.css`, `docs/PLAN.md`
+
+Deliverables:
+
+- "Admin" tab only for `role === "hr"`.
+- Employees: list (`page_size=100`), create (name, email, role, optional
+  manager), delete. Show 409 `IN_USE` and 422 `details`.
+- Leave types: list, create, edit `yearly_allowance` via `PATCH`, delete. Show
+  409 `ALLOWANCE_BELOW_USED` and 409 `IN_USE`.
+- Holidays: list with year filter, create, delete.
+- Refresh the affected list after each action.
+
+**Acceptance:** create a type, a holiday and an employee; deleting a referenced
+type shows `IN_USE`; lowering an allowance below used shows
+`ALLOWANCE_BELOW_USED`.
+
+### U5 — documentation and final verification
+
+**Files:** `README.md`, `docs/PLAN.md`, `docs/design-note.md`
+
+Deliverables:
+
+- README "Web UI" section: URL, seeded identities, tabs, demo-only identity
+  note.
+- Design note: one paragraph on static files, no framework, API as the only
+  source of truth.
+- PLAN rows U1–U4 final.
+- Full suite green; manual browser pass as Priya, Maya and Asha.
+
+## 8. Visual direction
+
+- Light background, navy `#1F2A44` header, teal `#2A9D8F` accents, amber
+  `#E9A23B` for warnings, `#F3F5F7` panels.
+- System font stack (`Segoe UI`, `system-ui`), no external fonts.
+- Status badges: PENDING amber, APPROVED teal, REJECTED red, CANCELLED grey.
+- Cards with 8px radius, one subtle border, no shadows.
+- Responsive: single column under 760px; tab bar scrolls horizontally.
+- Every input has a label; buttons have `type="button"` unless submitting.
+
+## 9. Verification
+
+Per block:
+
+```powershell
+.venv\Scripts\pytest -q --tb=short
+```
+
+Manual pass with the server on 8010 and a throwaway DB:
+
+1. As Priya (4): balances; create the holiday-spanning request; cancel a future
+   one; confirm the past-cancel 409.
+2. As Maya (2): see the pending queue; approve; watch balances move once;
+   approve again and see the 409.
+3. As Asha (1): read-only all-requests; create a type and a holiday; try to
+   delete a referenced type and see `IN_USE`.
+
+Screenshots are optional and not committed.
+
+## 10. Non-goals
+
+React/Vue, SSR/Jinja2, client-side routing, login, token storage, dark mode,
+drag-and-drop, charts, notifications, pagination controls, i18n. None of them
+serve the demo.
+
+## 11. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Static mount breaks tests | absolute path; test `/ui/` and the 20-operation count |
+| Root route changes OpenAPI | no `GET /`; `/ui/` is the entry point |
+| XSS through API strings | `textContent` only |
+| Role detection fails for custom ids | `GET /employees/{id}` self-read; 401 clears identity |
+| HR sees approve buttons it cannot use | Team tab is manager-only; HR gets read-only list |
+| `days` drift | never computed in JS |
+
+## 12. Execution protocol
+
+One block per session, manual approval, no auto mode.
+
+**Plan prompt** (after `/clear`):
+
+```
+Read docs/UI_PLAN.md. PLAN ONLY for block U1 (section 7, subsection U1). Do not create or edit any file.
+List the files, the exact changes, the tests and the command you will run.
+End with: WAITING FOR APPROVE.
+```
+
+**Build prompt** (after reading the plan):
+
+```
+APPROVE U1. Implement section 7, block U1 exactly as written in docs/UI_PLAN.md.
+Touch only the files listed for U1. No new dependencies. Do not add a GET / route.
+Run .venv\Scripts\pytest -q --tb=short and paste the real output.
+Explain each file, add a U1 row to docs/PLAN.md, then commit with explicit paths:
+  git add web/index.html web/styles.css web/app.js app/main.py tests/test_ui.py docs/PLAN.md
+  git commit -m "U1: static UI shell with identity and balances"
+Do not start U2.
+```
+
+Repeat with U2, U3, U4, U5, changing the block name and the file list in the
+`git add` line. If a test fails, stop and paste:
+
+```
+Do not edit a test to make it pass. Paste the full traceback, compare the
+behaviour with docs/SPEC.md, propose the smallest fix, and wait for APPROVE.
+```
+
+## 13. Status
+
+| Block | Status |
+|---|---|
+| U1 shell, identity, balances | planned |
+| U2 employee flows | planned |
+| U3 manager + HR read-only | planned |
+| U4 HR admin | planned |
+| U5 docs + verification | planned |
