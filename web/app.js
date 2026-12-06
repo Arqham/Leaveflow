@@ -11,7 +11,14 @@ const state = {
   requests: [], // scoped GET /leave-requests
   queue: [], // GET /leave-requests?status=PENDING
   employees: {}, // id -> name, resolved for queue and All requests only
-  admin: { employees: [], types: [], holidays: [] }
+  admin: {
+    employees: [],
+    types: [],
+    holidays: [],
+    orgEmployees: [],
+    pendingCounts: {},
+    editingId: null
+  }
 };
 
 const SEEDED_IDS = [1, 2, 3, 4, 5, 6];
@@ -31,7 +38,7 @@ const SENTENCES = {
   ILLEGAL_TRANSITION: "This request has already been decided.",
   CANCEL_WINDOW_CLOSED: "This leave has already started, so it can't be cancelled.",
   DUPLICATE: "That value already exists. Use a different one.",
-  IN_USE: "Something still references this record, so it cannot be deleted.",
+  IN_USE: "Other records still reference this item, so this change is blocked.",
   ALLOWANCE_BELOW_USED: "The new allowance is below days already used."
 };
 
@@ -673,6 +680,7 @@ async function loadAdmin() {
   if (state.me.role !== "hr") return;
   const employees = $("admin-employees");
   employees.setAttribute("aria-busy", "true");
+  state.admin.editingId = null;
   try {
     state.admin.employees = (await api("/employees?page_size=100")).items;
     state.admin.types = await api("/leave-types");
@@ -681,11 +689,101 @@ async function loadAdmin() {
     renderManagerOptions();
     initHolidayYears();
     await loadHolidays(Number($("holiday-year").value));
+    await loadOrganisation();
   } catch (err) {
     renderError(employees, err);
   } finally {
     employees.setAttribute("aria-busy", "false");
   }
+}
+
+// ---- Organisation tree ----------------------------------------------------
+
+async function loadOrganisation() {
+  const tree = $("org-tree");
+  tree.setAttribute("aria-busy", "true");
+  try {
+    const [employeePage, pendingPage] = await Promise.all([
+      api("/employees?page_size=100"),
+      api("/leave-requests?status=PENDING&page_size=100")
+    ]);
+    state.admin.orgEmployees = employeePage.items;
+    state.admin.pendingCounts = {};
+    for (const req of pendingPage.items) {
+      state.admin.pendingCounts[req.employee_id] =
+        (state.admin.pendingCounts[req.employee_id] || 0) + 1;
+    }
+    clearActionError("org-error");
+    renderOrgTree();
+  } catch (err) {
+    fill(tree);
+    $("org-summary").textContent = "";
+    showActionError("org-error", err);
+  } finally {
+    tree.setAttribute("aria-busy", "false");
+  }
+}
+
+function renderOrgTree() {
+  const employees = state.admin.orgEmployees;
+  const counts = state.admin.pendingCounts;
+  let pendingTotal = 0;
+  for (const emp of employees) pendingTotal += counts[emp.id] || 0;
+  $("org-summary").textContent =
+    employees.length + (employees.length === 1 ? " employee" : " employees") +
+    " · " + pendingTotal + " pending";
+
+  if (!employees.length) {
+    fill($("org-tree"), el("p", { class: "muted", text: "No employees." }));
+    return;
+  }
+
+  const byId = new Map(employees.map((emp) => [emp.id, emp]));
+  const children = new Map();
+  const roots = [];
+  for (const emp of employees) {
+    const manager = emp.manager_id == null ? null : byId.get(emp.manager_id);
+    if (manager && manager.id !== emp.id) {
+      if (!children.has(manager.id)) children.set(manager.id, []);
+      children.get(manager.id).push(emp);
+    } else {
+      roots.push(emp);
+    }
+  }
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  roots.sort(byName);
+  for (const list of children.values()) list.sort(byName);
+
+  // A manager cycle would leave its members unreachable from any root. Render
+  // each unvisited employee once so nobody disappears from the card.
+  const visited = new Set();
+  const tree = buildOrgList(roots, children, counts, visited);
+  const orphans = employees.filter((emp) => !visited.has(emp.id));
+  if (orphans.length) {
+    tree.append(buildOrgList(orphans.sort(byName), children, counts, visited));
+  }
+  fill($("org-tree"), tree);
+}
+
+function buildOrgList(roots, children, counts, visited) {
+  const list = el("ul", { class: "org-list" });
+  for (const emp of roots) {
+    if (visited.has(emp.id)) continue;
+    visited.add(emp.id);
+    const pending = counts[emp.id] || 0;
+    const item = el("li", { class: "org-item" },
+      el("div", { class: "org-node" },
+        el("span", { class: "org-name", text: emp.name }),
+        el("span", { class: "org-role", text: emp.role }),
+        el("span", { class: "pill org-badge" + (pending ? " org-badge-active" : ""), text: pending + " pending" }),
+        emp.is_active ? null : el("span", { class: "pill pill-cancelled", text: "Inactive" })
+      )
+    );
+    const kids = (children.get(emp.id) || []).filter((kid) => !visited.has(kid.id));
+    if (kids.length) item.append(buildOrgList(kids, children, counts, visited));
+    list.append(item);
+  }
+  return list;
 }
 
 function initHolidayYears() {
@@ -717,15 +815,154 @@ function renderAdminEmployees() {
         el("p", { text: emp.name + " · " + emp.email }),
         el("p", { class: "muted", text: "Role: " + emp.role + (emp.manager_id ? " · Manager #" + emp.manager_id : " · No manager") })
       ),
-      el("button", {
-        type: "button",
-        class: "btn btn-danger btn-compact",
-        text: "Delete",
-        onclick: (event) => deleteEmployee(emp, event.currentTarget)
-      })
+      el("div", { class: "row-actions" },
+        el("button", {
+          type: "button",
+          class: "btn btn-secondary btn-compact",
+          text: "Edit",
+          dataset: { editButton: emp.id },
+          onclick: () => openEmployeeEditor(emp.id)
+        }),
+        el("button", {
+          type: "button",
+          class: "btn btn-danger btn-compact",
+          text: "Delete",
+          onclick: (event) => deleteEmployee(emp, event.currentTarget)
+        })
+      ),
+      emp.id === state.admin.editingId ? employeeEditor(emp) : null
     )
   );
   fill($("admin-employees"), rows.length ? rows : el("p", { class: "muted", text: "No employees." }));
+}
+
+function openEmployeeEditor(id) {
+  state.admin.editingId = id;
+  renderAdminEmployees();
+  const editor = document.querySelector('[data-edit-for="' + id + '"] select');
+  if (editor) editor.focus();
+}
+
+// Manager choices mirror the API rule: an active manager or hr employee, and
+// never the employee themself.
+function employeeEditor(emp) {
+  const roleId = "edit-role-" + emp.id;
+  const managerId = "edit-manager-" + emp.id;
+
+  const role = el("select", { class: "input", id: roleId });
+  for (const value of ["employee", "manager", "hr"]) {
+    role.append(el("option", { value, text: value }));
+  }
+  role.value = emp.role;
+
+  const manager = el("select", { class: "input", id: managerId });
+  manager.append(el("option", { value: "", text: "None" }));
+  for (const other of state.admin.employees) {
+    if (other.id === emp.id || other.role === "employee" || !other.is_active) continue;
+    manager.append(el("option", { value: other.id, text: other.name + " (#" + other.id + ")" }));
+  }
+  manager.value = emp.manager_id == null ? "" : String(emp.manager_id);
+
+  const errorSlot = el("div");
+
+  const save = el("button", {
+    type: "button",
+    class: "btn btn-primary btn-compact",
+    text: "Save",
+    onclick: () => saveEmployee(emp, role, manager, save, errorSlot)
+  });
+  const cancel = el("button", {
+    type: "button",
+    class: "btn btn-secondary btn-compact",
+    text: "Cancel",
+    onclick: () => {
+      state.admin.editingId = null;
+      renderAdminEmployees();
+    }
+  });
+
+  return el("div", {
+    class: "admin-editor",
+    dataset: { editFor: emp.id },
+    onkeydown: (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      state.admin.editingId = null;
+      renderAdminEmployees();
+      const editButton = document.querySelector('[data-edit-button="' + emp.id + '"]');
+      if (editButton) editButton.focus();
+    }
+  },
+    el("div", { class: "editor-fields" },
+      el("div", { class: "field" },
+        el("label", { for: roleId, text: "Role" }),
+        role
+      ),
+      el("div", { class: "field" },
+        el("label", { for: managerId, text: "Manager" }),
+        manager
+      )
+    ),
+    errorSlot,
+    el("div", { class: "row-actions" }, cancel, save)
+  );
+}
+
+async function saveEmployee(emp, role, manager, button, errorSlot) {
+  fill(errorSlot);
+
+  // A self-demote can remove the last HR account and cannot be undone here.
+  if (state.me && emp.id === state.me.id && role.value !== state.me.role) {
+    const answer = await confirmDialog.open({
+      title: "Change your own role?",
+      body: "You will become " + role.value + ". If that removes HR access, you cannot undo it here.",
+      confirmLabel: "Change role",
+      danger: true
+    });
+    if (!answer.ok) return;
+  }
+
+  const body = {
+    role: role.value,
+    manager_id: manager.value ? Number(manager.value) : null
+  };
+
+  setBusy(button, true, "Saving…");
+  let updated = null;
+  try {
+    updated = await api(`/employees/${emp.id}`, { method: "PATCH", body });
+  } catch (err) {
+    // 409 IN_USE and 422 details stay in this row; the list is left intact.
+    fill(errorSlot, errorBlock(err));
+    toast("error", errorSentence(err));
+  } finally {
+    setBusy(button, false);
+  }
+  if (!updated) return;
+
+  toast("success", "Employee updated: " + updated.name + ".");
+  state.admin.editingId = null;
+  await refreshAfterEmployeeChange(updated.id);
+}
+
+async function refreshAfterEmployeeChange(editedId) {
+  const isSelf = state.me && editedId === state.me.id;
+  // Re-read identity first: a self-demote removes HR access, so the HR-only
+  // employee list below would 403 before the nav and summary were updated.
+  if (isSelf) await setIdentity(editedId);
+
+  if (!state.me || state.me.role !== "hr") return;
+
+  try {
+    state.admin.employees = (await api("/employees?page_size=100")).items;
+    renderAdminEmployees();
+    renderManagerOptions();
+  } catch (err) {
+    renderError($("admin-employees"), err);
+    return;
+  }
+  await loadOrganisation();
 }
 
 function renderAdminTypes() {
